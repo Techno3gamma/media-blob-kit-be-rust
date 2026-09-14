@@ -176,11 +176,15 @@ pub fn create_routes(db: DatabaseConnection, broadcaster: Broadcaster) -> Router
         .route("/admin/jobs", get(jobs::list_admin_jobs))
         .route("/admin/jobs/{id}/retry", post(jobs::retry_job))
         .route("/admin/jobs/events", get(jobs::job_events))
+        .layer(middleware::from_fn(auth_middleware));
+
+    // File routes supporting both API Key and User JWT
+    let file_routes = Router::new()
         .route("/files", get(files::list_files))
         .route("/files/batch-delete", post(files::batch_delete_files))
         .route("/files/{id}", get(files::get_file).delete(files::delete_file))
         .route("/files/{id}/content", get(files::get_file_content))
-        .layer(middleware::from_fn(auth_middleware));
+        .layer(axum::middleware::from_fn_with_state(db.clone(), crate::middleware::auth::dual_auth_middleware));
 
     // Su and Admin user management routes
     let su_routes = Router::new()
@@ -203,6 +207,7 @@ pub fn create_routes(db: DatabaseConnection, broadcaster: Broadcaster) -> Router
         .route("/auth/logout", post(auth::logout))
         .merge(protected_routes)
         .merge(su_routes)
+        .merge(file_routes)
         .merge(
             Router::new()
                 .route("/upload/file", post(upload::upload_file))
