@@ -42,7 +42,7 @@ members = [".", "migration"]
 [profile.release]
 opt-level = 3
 lto = false           # Disabling LTO saves massive amounts of linking time
-codegen-units = 16    # Parallelize code generation
+codegen-units = 1     # Lower peak compiler RAM; slower release builds
 debug = false
 debug-assertions = false
 overflow-checks = false

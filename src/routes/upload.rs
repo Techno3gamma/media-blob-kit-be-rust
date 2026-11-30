@@ -290,12 +290,6 @@ pub async fn upload_image(
             // Format: {project_name}-{project_id}/images/original/{file_id}.{ext}
             let s3_key = format!("{}-{}/images/original/{}.{}", sanitize_bucket_name(&project.name), project.id, file_id, ext);
 
-            // Ensure bucket exists
-            s3_service.ensure_bucket_exists().await?;
-
-            // Upload Original to S3
-            s3_service.put_object(&s3_key, data.to_vec(), &content_type).await?;
-
             let is_svg = content_type == "image/svg+xml" || ext == "svg";
 
             // Calculate future variant URLs
@@ -313,8 +307,7 @@ pub async fn upload_image(
 
                         filtered_variants_config.insert(variant_name.clone(), config.clone());
 
-                        let variant_ext = config.format.as_deref().unwrap_or(&ext);
-                        let variant_ext = if variant_ext == "original" { &ext } else { variant_ext };
+                        let variant_ext = crate::utils::image_processor::variant_extension(config.format.as_deref(), &data)?;
                         
                         let variant_key = format!("{}-{}/images/{}/{}.{}", 
                             sanitize_bucket_name(&project.name), 
@@ -335,6 +328,10 @@ pub async fn upload_image(
             if transform_count > 0 {
                 check_transforms_quota(&db, &project, transform_count).await?;
             }
+
+            // Only write the original after variant formats and quotas are validated.
+            s3_service.ensure_bucket_exists().await?;
+            s3_service.put_object(&s3_key, data.to_vec(), &content_type).await?;
             
             let variants = serde_json::Value::Object(variants_map);
 

@@ -21,6 +21,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY --from=planner /app/recipe.json recipe.json
 
+# Rust compilation is memory-intensive for this dependency graph (notably the AWS
+# SDK and AVIF encoder).  Keep the deployment builder deliberately serial by
+# default: this trades build time for a much lower peak memory requirement.
+# CI providers with more memory can opt back in to parallel builds, e.g.:
+#   docker build --build-arg CARGO_BUILD_JOBS=2 .
+ARG CARGO_BUILD_JOBS=1
+ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS}
+
 # Build & cache dependencies using persistent BuildKit mounts to survive Docker image pruning
 ENV RUSTFLAGS="-C link-arg=-fuse-ld=lld"
 RUN --mount=type=cache,target=/usr/local/cargo/registry \

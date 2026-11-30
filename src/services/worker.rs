@@ -287,19 +287,11 @@ impl Worker {
             let original_data_clone = original_data.clone();
             let config_clone = config.clone();
 
-            let (processed_data, mime_type) = tokio::task::spawn_blocking(move || {
+            let (processed_data, mime_type, ext) = tokio::task::spawn_blocking(move || {
                 image_processor::process_image(&original_data_clone, &config_clone)
             }).await
               .map_err(|e| format!("Task join error: {}", e))?
               .map_err(|e| e.to_string())?;
-
-            let ext = match mime_type.as_str() {
-                "image/avif" => "avif",
-                "image/webp" => "webp",
-                "image/png" => "png",
-                "image/jpeg" => "jpg",
-                _ => "bin",
-            };
 
             let s3_key = format!("{}-{}/images/{}/{}.{}", 
                 sanitize_bucket_name(&project.name), 

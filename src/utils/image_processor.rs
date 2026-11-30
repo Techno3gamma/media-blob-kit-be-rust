@@ -3,7 +3,45 @@ use std::io::Cursor;
 use crate::models::settings::VariantConfig;
 use crate::error::AppError;
 
-pub fn process_image(data: &[u8], config: &VariantConfig) -> Result<(Vec<u8>, String), AppError> {
+fn output_format(format: Option<&str>, data: &[u8]) -> Result<ImageFormat, AppError> {
+    let result = match format {
+        None | Some("original") => image::guess_format(data)
+            .map_err(|e| AppError::BadRequest(format!("Unsupported original image format: {}", e)))?,
+        Some("jpg" | "jpeg") => ImageFormat::Jpeg,
+        Some("png") => ImageFormat::Png,
+        Some("webp") => ImageFormat::WebP,
+        Some("avif") => ImageFormat::Avif,
+        Some("gif") => ImageFormat::Gif,
+        Some("tiff") => ImageFormat::Tiff,
+        Some("bmp") => ImageFormat::Bmp,
+        Some("ico") => ImageFormat::Ico,
+        Some("exr") => ImageFormat::OpenExr,
+        Some("hdr") => ImageFormat::Hdr,
+        Some("tga") => ImageFormat::Tga,
+        Some("qoi") => ImageFormat::Qoi,
+        Some("pnm") => ImageFormat::Pnm,
+        Some("ff") => ImageFormat::Farbfeld,
+        Some(other) => return Err(AppError::BadRequest(format!("Unsupported output format: {}", other))),
+    };
+    if !result.writing_enabled() {
+        return Err(AppError::BadRequest(format!("Image format {:?} cannot be used for output", result)));
+    }
+    Ok(result)
+}
+
+fn format_extension(format: ImageFormat) -> &'static str {
+    match format {
+        ImageFormat::Jpeg => "jpg",
+        ImageFormat::Pnm => "pnm",
+        _ => format.extensions_str().first().copied().unwrap_or("bin"),
+    }
+}
+
+pub fn variant_extension(format: Option<&str>, data: &[u8]) -> Result<&'static str, AppError> {
+    output_format(format, data).map(format_extension)
+}
+
+pub fn process_image(data: &[u8], config: &VariantConfig) -> Result<(Vec<u8>, String, &'static str), AppError> {
     // 1. Load image with strict memory and dimension limits to prevent OOM attacks
     let mut reader = ImageReader::new(Cursor::new(data));
     reader = reader.with_guessed_format()
@@ -50,25 +88,13 @@ pub fn process_image(data: &[u8], config: &VariantConfig) -> Result<(Vec<u8>, St
     }
 
     // 3. Determine Output Format
-    let format_str = config.format.as_deref().unwrap_or("original");
-    let (output_format, mime_type) = match format_str {
-        "avif" => (ImageFormat::Avif, "image/avif"),
-        "webp" => (ImageFormat::WebP, "image/webp"),
-        "png" => (ImageFormat::Png, "image/png"),
-        "jpg" | "jpeg" => (ImageFormat::Jpeg, "image/jpeg"),
-        "original" => {
-            let fmt = image::guess_format(data)
-                .map_err(|e| AppError::InternalServerError(format!("Failed to guess format: {}", e)))?;
-            let mime = match fmt {
-                ImageFormat::Avif => "image/avif",
-                ImageFormat::WebP => "image/webp",
-                ImageFormat::Png => "image/png",
-                ImageFormat::Jpeg => "image/jpeg",
-                _ => "application/octet-stream",
-            };
-            (fmt, mime)
-        },
-        _ => (ImageFormat::Jpeg, "image/jpeg"),
+    let output_format = output_format(config.format.as_deref(), data)?;
+    // These encoders require specific pixel types, including for 8-bit sources.
+    img = match output_format {
+        ImageFormat::OpenExr => image::DynamicImage::ImageRgba32F(img.to_rgba32f()),
+        ImageFormat::Hdr => image::DynamicImage::ImageRgb32F(img.to_rgb32f()),
+        ImageFormat::Farbfeld => image::DynamicImage::ImageRgba16(img.to_rgba16()),
+        _ => img,
     };
 
     // 4. Encode with Quality
@@ -87,5 +113,38 @@ pub fn process_image(data: &[u8], config: &VariantConfig) -> Result<(Vec<u8>, St
         }
     }
 
-    Ok((buffer.into_inner(), mime_type.to_string()))
+    Ok((buffer.into_inner(), output_format.to_mime_type().to_string(), format_extension(output_format)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn predicted_extensions_match_worker_output() {
+        let jpeg = [0xff, 0xd8, 0xff, 0xe0];
+        for format in [Some("jpg"), Some("jpeg"), Some("original"), None] {
+            assert_eq!(variant_extension(format, &jpeg).unwrap(), "jpg");
+        }
+        assert_eq!(variant_extension(Some("webp"), &jpeg).unwrap(), "webp");
+        assert_eq!(variant_extension(Some("original"), b"GIF89a").unwrap(), "gif");
+    }
+
+    #[test]
+    fn all_variant_formats_encode_and_match_predicted_extensions() {
+        let mut source = Cursor::new(Vec::new());
+        image::DynamicImage::new_rgba8(16, 16).write_to(&mut source, ImageFormat::Png).unwrap();
+        let source = source.into_inner();
+        for format in ["jpg", "jpeg", "png", "webp", "avif", "gif", "tiff", "bmp", "ico", "exr", "hdr", "tga", "qoi", "pnm", "ff", "original"] {
+            let config = VariantConfig { format: Some(format.to_string()), quality: None, width: None, height: None, max_width: None, max_height: None, fit: None };
+            config.validate().unwrap();
+            let (bytes, mime, extension) = process_image(&source, &config).unwrap_or_else(|err| panic!("{}: {:?}", format, err));
+            assert!(!bytes.is_empty(), "{}", format);
+            assert!(!mime.is_empty(), "{}", format);
+            assert_eq!(extension, variant_extension(Some(format), &source).unwrap(), "{}", format);
+            if format != "tga" {
+                assert_eq!(image::guess_format(&bytes).unwrap(), output_format(Some(format), &source).unwrap(), "{}", format);
+            }
+        }
+    }
 }

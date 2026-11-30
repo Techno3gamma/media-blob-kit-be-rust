@@ -44,7 +44,10 @@ pub struct VariantConfig {
     pub fit: Option<String>, // cover, contain, inside, fill
 }
 
-const VALID_FORMATS: &[&str] = &["webp", "jpg", "jpeg", "png", "avif", "original"];
+const VALID_FORMATS: &[&str] = &[
+    "webp", "jpg", "jpeg", "png", "avif", "gif", "tiff", "bmp", "ico", "exr",
+    "hdr", "tga", "qoi", "pnm", "ff", "original",
+];
 const VALID_FITS: &[&str] = &["cover", "contain", "fill", "inside"];
 
 impl VariantConfig {

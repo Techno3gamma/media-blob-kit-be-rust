@@ -12,7 +12,7 @@
 ## 🚀 Key Features
 
 * **Multi-Tenant Project Isolation**: Files and API Keys are isolated per project with clean bucket key partitioning (`{project_slug}-{uuid}/...`).
-* **Asynchronous Image Processing Engine**: Automatic resizing, cropping, aspect-ratio preservation, and format conversion (**JPEG**, **WebP**, **AVIF**, **PNG**) powered by the native `image` crate.
+* **Asynchronous Image Processing Engine**: Automatic resizing, cropping, and format conversion to JPEG, WebP, AVIF, PNG, GIF, TIFF, BMP, ICO, EXR, HDR, TGA, QOI, PNM, and Farbfeld. GIF variants are still images; ICO output is limited to 256×256 pixels. AVIF input decoding is not enabled.
 * **Per-Upload Variant Selection**: Dynamically request specific image variants during upload via `POST /upload/image?variants=thumbnail,card` or fallback to default project variant configs.
 * **Lock-Free Background Queue**: Distributed worker queue using `FOR UPDATE SKIP LOCKED` guarantees safe horizontal scaling across multiple instances without duplicate job execution.
 * **Granular Quality Compression**: Customizable JPEG encoding quality per variant configuration (`quality: 1-100`).
