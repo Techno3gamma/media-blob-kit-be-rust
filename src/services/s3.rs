@@ -1,6 +1,6 @@
 use aws_sdk_s3::Client;
 use aws_sdk_s3::primitives::ByteStream;
-use crate::config::get_config;
+use crate::config::{get_config, S3Provider};
 use crate::error::AppError;
 
 #[derive(Clone)]
@@ -48,13 +48,18 @@ impl S3Service {
         data: Vec<u8>,
         content_type: &str,
     ) -> Result<(), AppError> {
-        self.client
+        let request = self.client
             .put_object()
             .bucket(&self.bucket_name)
             .key(key)
             .body(ByteStream::from(data))
-            .content_type(content_type)
-            .acl(aws_sdk_s3::types::ObjectCannedAcl::PublicRead)
+            .content_type(content_type);
+        let request = if get_config().s3_provider == S3Provider::Oracle {
+            request
+        } else {
+            request.acl(aws_sdk_s3::types::ObjectCannedAcl::PublicRead)
+        };
+        request
             .send()
             .await
             .map_err(|e| {
@@ -91,7 +96,9 @@ impl S3Service {
         match resp {
             Ok(_) => {
                 // Bucket exists, ensure public policy
-                self.set_public_policy().await?;
+                if get_config().s3_provider != S3Provider::Oracle {
+                    self.set_public_policy().await?;
+                }
                 Ok(())
             },
             Err(_) => {
@@ -108,7 +115,9 @@ impl S3Service {
                     })?;
                 
                 // Set public policy after creation
-                self.set_public_policy().await?;
+                if get_config().s3_provider != S3Provider::Oracle {
+                    self.set_public_policy().await?;
+                }
                 Ok(())
             }
         }
@@ -139,8 +148,6 @@ impl S3Service {
             .await
             .map_err(|e| {
                 eprintln!("Failed to set bucket policy: {:?}", e);
-                // Don't fail the request if policy setting fails, just log it
-                // Some S3 providers might not support this or require different permissions
                 AppError::InternalServerError(format!("Failed to set bucket policy: {}", e))
             })?;
             

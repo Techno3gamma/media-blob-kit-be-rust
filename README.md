@@ -83,12 +83,13 @@ DATABASE_URL=postgres://postgres:password@localhost:5432/mediablobkit
 # Security
 JWT_SECRET=super_secret_jwt_key_at_least_32_chars_long
 
-# AWS S3 / MinIO Configuration
+# S3-compatible storage configuration
 AWS_REGION=us-east-1
 AWS_ACCESS_KEY_ID=your_access_key
 AWS_SECRET_ACCESS_KEY=your_secret_key
 S3_BUCKET_NAME=mediablobkit-bucket
 S3_ENDPOINT=http://localhost:9000   # Optional: Set for MinIO or custom S3 compatible providers
+S3_PROVIDER=minio                  # minio (default), oracle, or aws
 
 # Worker Configuration
 WORKER_CONCURRENCY=4                # Number of parallel jobs per worker instance
@@ -97,6 +98,15 @@ WORKER_CONCURRENCY=4                # Number of parallel jobs per worker instanc
 SU_USERNAME=admin
 SU_PASSWORD=securepassword123
 ```
+
+For Oracle Object Storage, set `S3_PROVIDER=oracle`, `AWS_REGION` to the OCI region,
+`S3_ENDPOINT` to `https://<namespace>.compat.objectstorage.<region>.oraclecloud.com`,
+and the AWS key variables to an OCI Customer Secret Key pair. Create the bucket and
+grant the key's user access through OCI IAM. Oracle bucket access is managed in OCI;
+the app does not set a bucket policy or object ACL for this provider. The app returns
+direct object URLs, which require public object access to work without authentication;
+use the signed URL endpoint for private objects. Public access exposes bucket objects
+to anyone with their URLs.
 
 ---
 

@@ -1,6 +1,24 @@
 use std::env;
 use std::sync::OnceLock;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum S3Provider {
+    Minio,
+    Oracle,
+    Aws,
+}
+
+impl S3Provider {
+    fn parse(value: &str) -> Result<Self, &'static str> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "minio" => Ok(Self::Minio),
+            "oracle" => Ok(Self::Oracle),
+            "aws" => Ok(Self::Aws),
+            _ => Err("S3_PROVIDER must be minio, oracle, or aws"),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub host: String,
@@ -12,6 +30,7 @@ pub struct Config {
     pub aws_secret_access_key: String,
     pub s3_bucket_name: String,
     pub s3_endpoint: Option<String>,
+    pub s3_provider: S3Provider,
     pub worker_concurrency: usize,
     pub auto_migrate: bool,
     pub su_username: Option<String>,
@@ -36,6 +55,8 @@ impl Config {
         let aws_secret_access_key = env::var("AWS_SECRET_ACCESS_KEY").expect("AWS_SECRET_ACCESS_KEY must be set");
         let s3_bucket_name = env::var("S3_BUCKET_NAME").expect("S3_BUCKET_NAME must be set");
         let s3_endpoint = env::var("S3_ENDPOINT").ok();
+        let s3_provider = S3Provider::parse(&env::var("S3_PROVIDER").unwrap_or_else(|_| "minio".to_string()))
+            .expect("Invalid S3_PROVIDER: expected minio, oracle, or aws");
         let su_username = env::var("SU_USERNAME").ok();
         let su_password = env::var("SU_PASSWORD").ok();
 
@@ -56,6 +77,7 @@ impl Config {
             aws_secret_access_key,
             s3_bucket_name,
             s3_endpoint,
+            s3_provider,
             worker_concurrency: env::var("WORKER_CONCURRENCY")
                 .ok()
                 .and_then(|v| v.parse().ok())
@@ -68,6 +90,19 @@ impl Config {
             su_password,
             allowed_origins,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::S3Provider;
+
+    #[test]
+    fn parses_storage_provider() {
+        assert_eq!(S3Provider::parse("minio"), Ok(S3Provider::Minio));
+        assert_eq!(S3Provider::parse("oracle"), Ok(S3Provider::Oracle));
+        assert_eq!(S3Provider::parse("aws"), Ok(S3Provider::Aws));
+        assert!(S3Provider::parse("other").is_err());
     }
 }
 
